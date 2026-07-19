@@ -12,18 +12,26 @@ On a fresh macOS install, open **Terminal** and run:
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/orma5/mac-bootstrap/main/bootstrap.sh)"
 ```
 
-## Step 0 — before you run it
+## Before you start
 
-The script depends on 1Password, which depends on your **Secret Key** — and the
-Secret Key is **not** on the wiped machine. So, first:
+Have your 1Password **Secret Key** to hand — it is **not** on a wiped machine.
+Get it from your Emergency Kit PDF or your phone's already-signed-in 1Password.
 
-1. **Sign in to the 1Password desktop app.** Get your Secret Key from your
-   Emergency Kit PDF or your phone's already-signed-in 1Password. Then enable:
-   - Settings → Developer → **Integrate with 1Password CLI**
-   - Settings → Developer → **Use the SSH agent**
-2. **Connect the Footway VPN** (needed for the GitLab repo cloning step).
-3. When `gh` prompts you to log in, authenticate as the account that can read
-   the private repo (**po-fw**).
+The script installs the 1Password app for you and then **pauses** so you can set
+it up. You don't need to do anything in 1Password before running.
+
+## What you'll be asked during the run
+
+1. **1Password pause** — when the script pauses, in the desktop app:
+   - **Sign in** with your Secret Key, then enable
+     Settings → Developer → **Integrate with 1Password CLI** and **Use the SSH agent**.
+     (First-time SSH-agent setup: **decline** its offer to edit `~/.ssh/config` and
+     don't import keys — this setup manages SSH config itself.)
+   - Press **Enter** to continue.
+2. **GitHub** then authenticates automatically from your **po-fw** token in
+   1Password — you're only prompted to log in if that token can't be read.
+3. **Footway VPN** — later in the run the script downloads the profile and opens
+   OpenVPN Connect's import dialog; **confirm the import, connect, and press Enter**.
 
 Everything else is automated by the private repo's chezmoi scripts. Anything not
 ready (VPN, 1Password) is skipped with a warning and can be re-run later.

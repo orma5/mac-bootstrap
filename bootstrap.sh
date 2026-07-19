@@ -11,15 +11,13 @@
 #  PRIVATE po-fw/workstation-setup repo via `chezmoi init --apply`.
 #
 #  --------------------------------------------------------------------------
-#  STEP 0 — do this BEFORE running the script:
-#    1. Sign in to the 1Password DESKTOP app. You need your Secret Key, which
-#       is NOT on this wiped machine — get it from your Emergency Kit or your
-#       phone's already-signed-in 1Password. Then enable:
-#         Settings > Developer > "Integrate with 1Password CLI"  = ENABLED
-#         Settings > Developer > "Use the SSH agent"             = ENABLED
-#    2. Connect the Footway VPN (needed for GitLab repo cloning).
-#  When gh asks you to log in below, authenticate as the account that can read
-#  the private repo (po-fw).
+#  BEFORE YOU START: have your 1Password Secret Key to hand (Emergency Kit PDF
+#  or your phone's already-signed-in 1Password) — it is NOT on a wiped machine.
+#  The script installs the 1Password app and then PAUSES so you can sign in and
+#  enable CLI integration + the SSH agent. (The Footway VPN is set up later in
+#  the run — you only confirm the profile import.)
+#  GitHub then authenticates automatically from your po-fw token in 1Password;
+#  you're only asked to log in if that token can't be read.
 #  --------------------------------------------------------------------------
 # ============================================================================
 set -euo pipefail
@@ -43,31 +41,47 @@ fi
 [[ -x /opt/homebrew/bin/brew ]] && eval "$(/opt/homebrew/bin/brew shellenv)"
 [[ -x /usr/local/bin/brew   ]] && eval "$(/usr/local/bin/brew shellenv)"
 
-# 3. Bootstrap tools
-log "Installing chezmoi, gh, 1password-cli..."
-brew install chezmoi gh 1password-cli
+# 3. Bootstrap tools + 1Password (app installed here so you can sign in below)
+log "Installing chezmoi, gh, 1Password (app + CLI)..."
+brew install chezmoi gh
+brew install --cask 1password 1password-cli
 
-# 4. Authenticate GitHub (private repo) so git can clone over HTTPS
-if ! gh auth status >/dev/null 2>&1; then
-    log "Log in to GitHub as the account with access to ${PRIVATE_REPO} (po-fw)..."
-    gh auth login
-fi
-gh auth setup-git
-
+# 4. 1Password sign-in pause — the app is installed; set it up before we use `op`.
+open -a "1Password" 2>/dev/null || true
 cat <<'MANUAL'
 
 ------------------------------------------------------------------
-Before continuing, make sure:
-  1. The 1Password desktop app is open and signed in, with
+1Password is now installed. Before continuing, in the desktop app:
+  1. Sign in (use your Secret Key from your Emergency Kit / phone), then enable
      Settings > Developer > "Integrate with 1Password CLI"  = ENABLED
      Settings > Developer > "Use the SSH agent"             = ENABLED
-  2. You are connected to the Footway VPN (for GitLab repo cloning).
-Anything not ready yet will be skipped with a warning and can be re-run later.
+       (first run only: if the SSH-agent setup offers to edit ~/.ssh/config,
+        DECLINE it and don't import keys — this setup manages SSH config itself.)
+The Footway VPN is set up later in the run — you'll just confirm a profile import.
+Anything not ready yet is skipped with a warning and can be re-run later.
 ------------------------------------------------------------------
 
 MANUAL
+read -rp "Press Enter once 1Password is signed in (CLI integration + SSH agent enabled)... " </dev/tty
 
-# 5. Hand off to chezmoi (clones the private repo and applies everything)
+# 5. Authenticate GitHub for the private-repo clone — unattended, via the po-fw
+#    PAT in 1Password (pinned by item ID so a rename can't break it). Falls back
+#    to an interactive login only if the token can't be read.
+PO_FW_REF="op://Footway/milyolg22kxbhh667dt5wnfplm/token"
+log "Waiting for the 1Password CLI to be ready..."
+for _ in $(seq 1 30); do op vault list >/dev/null 2>&1 && break; sleep 2; done
+
+if PO_FW_TOKEN="$(op read "$PO_FW_REF" 2>/dev/null)" && [[ -n "$PO_FW_TOKEN" ]]; then
+    printf '%s' "$PO_FW_TOKEN" | gh auth login --hostname github.com --with-token \
+        && log "gh authenticated as po-fw from 1Password."
+    unset PO_FW_TOKEN
+else
+    warn "Could not read the po-fw PAT from 1Password ($PO_FW_REF) — falling back to interactive login."
+    gh auth status >/dev/null 2>&1 || gh auth login
+fi
+gh auth setup-git
+
+# 6. Hand off to chezmoi (clones the private repo and applies everything)
 log "Running chezmoi init --apply ${PRIVATE_REPO}..."
 chezmoi init --apply "https://github.com/${PRIVATE_REPO}.git"
 
